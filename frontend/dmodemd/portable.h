@@ -332,7 +332,7 @@ inline int socketpair_cloexec(int, int, int, int sv[2])
 /* (the classic Mac OS: the C library has no clock_nanosleep) */
 #if defined(__APPLE__) || defined(macintosh) || \
 	defined(DMODEM_PORTABLE_FALLBACKS) || !defined(SOCK_CLOEXEC) || \
-	!defined(MSG_NOSIGNAL)
+	!defined(MSG_NOSIGNAL) || !defined(POLLRDHUP)
 #define DMODEM_PORTABLE_FALLBACK 1
 #endif
 

@@ -20,6 +20,7 @@
 #   DMODEM_DMODEMD     build dmodemd (its SIP on libre)
 #   DMODEM_EMBED       build libdmodem_embed: dmodemd as a library, for
 #                      the desktop app (needs DMODEM_DMODEMD)
+#   DMODEM_EMBED_SIP_ONLY  omit optional hardware lines from libdmodem_embed
 #   DMODEM_ASTERISK    build codec_clearmode when Asterisk's headers are found
 #   DMODEM_APP_DMODEM  also build app_dmodem (off: libdmodem, AGPL, inside
 #                      a GPLv2 Asterisk module; for your own Asterisk only,
@@ -70,7 +71,9 @@ endif()
 include(${CMAKE_CURRENT_LIST_DIR}/platforms/macos/macos.cmake)
 # MSVC: the static C runtime (/MT), here and in the projects built for
 # it (libre, Mbed TLS): one dmodemd.exe, no vcruntime DLL beside it
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 # (no build type given: MSVC's RelWithDebInfo below, not its Debug)
 if(NOT DEFINED CMAKE_BUILD_TYPE)
 	set(_dmodem_no_build_type TRUE)
@@ -179,10 +182,6 @@ if(MSVC)
 	if(DMODEM_WERROR)
 		add_compile_options(/WX)
 	endif()
-	# what of POSIX the C library lacks (platforms/windows/msvc/dmodem_msvc.h),
-	# and unistd.h, strings.h, sys/time.h on it
-	include_directories(BEFORE ${PROJECT_SOURCE_DIR}/platforms/windows/msvc)
-	add_compile_options(/FI${PROJECT_SOURCE_DIR}/platforms/windows/msvc/dmodem_msvc.h)
 else()
 	set(DMODEM_LIBM m)
 	# (Haiku: the sockets are libnetwork's, not the C library's)
@@ -259,6 +258,12 @@ find_package(Threads REQUIRED)
 
 if(DMODEM_DMODEMD)
 	include(libre)
+endif()
+if(MSVC)
+	# Apply the POSIX shims after adding libre. Its own ssize_t typedef
+	# conflicts with dmodem_msvc.h on Win32.
+	include_directories(BEFORE ${PROJECT_SOURCE_DIR}/platforms/windows/msvc)
+	add_compile_options(/FI${PROJECT_SOURCE_DIR}/platforms/windows/msvc/dmodem_msvc.h)
 endif()
 if(DMODEM_TESTS)
 	enable_testing()

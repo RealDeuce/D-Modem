@@ -13,7 +13,9 @@
 #ifndef DCORE_STR_H
 #define DCORE_STR_H
 
+#if __has_include(<charconv>)
 #include <charconv>
+#endif
 #include <cstddef>
 #include <cstdio>
 #include <limits>
@@ -41,9 +43,15 @@ inline std::string dec(T v, s16 width = 0)
    digits */
 inline std::string hex(u32 v, s16 width = 0, bool upper_case = false)
 {
+#if __has_include(<charconv>)
 	char buf[2 * sizeof(v)];
 	auto r = std::to_chars(buf, buf + sizeof(buf), v, 16);
 	std::string s(buf, r.ptr);
+#else
+	char buf[2 * sizeof(v) + 1];
+	std::snprintf(buf, sizeof(buf), "%x", static_cast<unsigned>(v));
+	std::string s(buf);
+#endif
 	if (upper_case)
 		for (char &c : s)
 			if (c >= 'a' && c <= 'f')
@@ -53,12 +61,42 @@ inline std::string hex(u32 v, s16 width = 0, bool upper_case = false)
 	return s;
 }
 
+#if !__has_include(<charconv>)
+/* Older libc++: consume only the digits in this range, including those
+   past overflow. UINT64_MAX exceeds every signed limit checked below. */
+inline u64 read_digits(const char *p, const char *last, const char **end, unsigned base)
+{
+	const u64 limit = std::numeric_limits<u64>::max();
+	u64 v = 0;
+	for (; p != last; ++p) {
+		unsigned d;
+		if (*p >= '0' && *p <= '9')
+			d = *p - '0';
+		else if (*p >= 'a' && *p <= 'z')
+			d = *p - 'a' + 10;
+		else if (*p >= 'A' && *p <= 'Z')
+			d = *p - 'A' + 10;
+		else
+			break;
+		if (d >= base)
+			break;
+		v = v > (limit - d) / base ? limit : v * base + d;
+	}
+	*end = p;
+	return v;
+}
+#endif
+
 /* the unsigned number in base at the start of [p, last), *end after
    its digits (p and 0 when there are none); too large a number is
    UINT32_MAX, as strtoul() has it with a 32-bit long */
 inline u32 to_ulong(const char *p, const char *last,
 			 const char **end, s16 base = 10)
 {
+#if !__has_include(<charconv>)
+	u64 n = read_digits(p, last, end, base);
+	return n > UINT32_MAX ? UINT32_MAX : static_cast<u32>(n);
+#else
 	u32 v = 0;
 	auto r = std::from_chars(p, last, v, base);
 	*end = r.ptr;
@@ -73,6 +111,7 @@ inline u32 to_ulong(const char *p, const char *last,
 		return std::numeric_limits<u32>::max();
 	}
 	return v;
+#endif
 }
 
 /* the whole of s as a number in base (0: as C's strtol() has it, 0x
@@ -98,9 +137,15 @@ inline bool parse_long(std::string_view s, T &v, s16 base = 10)
 	}
 	if (s.empty())
 		return false;
+#if !__has_include(<charconv>)
+	const char *end;
+	u64 u = read_digits(s.data(), s.data() + s.size(), &end, base);
+	if (end != s.data() + s.size() ||
+#else
 	u64 u;
 	auto r = std::from_chars(s.data(), s.data() + s.size(), u, base);
 	if (r.ec != std::errc() || r.ptr != s.data() + s.size() ||
+#endif
 	    u > static_cast<u64>(std::numeric_limits<T>::max()))
 		return false;
 	v = neg ? -static_cast<T>(u) : static_cast<T>(u);
@@ -117,8 +162,14 @@ inline s32 leading_long(std::string_view s)
 		i++;
 	if (i < s.size() && (s[i] == '+' || s[i] == '-'))
 		neg = s[i++] == '-';
+#if !__has_include(<charconv>)
+	const char *end;
+	u64 n = read_digits(s.data() + i, s.data() + s.size(), &end, 10);
+	s32 v = n > INT32_MAX ? 0 : static_cast<s32>(n);
+#else
 	s32 v = 0;
 	std::from_chars(s.data() + i, s.data() + s.size(), v);
+#endif
 	return neg ? -v : v;
 }
 

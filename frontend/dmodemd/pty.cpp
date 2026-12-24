@@ -125,8 +125,8 @@ void remove_link(const char *link, const char *target)
    copy: only the keeper, single threaded, and open() call it */
 int pts_name(int fd, char *path, size_t size)
 {
-	/* (Haiku, and Mac OS X before 10.13.4: no ptsname_r()) */
-#if defined(__HAIKU__) || (defined(__APPLE__) && \
+	/* (OpenBSD, Haiku, and Mac OS X before 10.13.4: no ptsname_r()) */
+#if defined(__OpenBSD__) || defined(__HAIKU__) || (defined(__APPLE__) && \
 	__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 101304)
 	const char *p = ptsname(fd);
 

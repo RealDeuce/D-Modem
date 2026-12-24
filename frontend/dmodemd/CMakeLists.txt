@@ -54,6 +54,11 @@ if(DMODEM_DMODEMD)
 	target_include_directories(dmodem_sip PUBLIC
 		${CMAKE_CURRENT_SOURCE_DIR} ${DMODEM_CORE_NEW_DIR}
 		${DMODEM_DSP_DIR} ${DMODEM_LINK_DIR})
+	if(MSVC)
+		# sip.cpp imports libre::ssize_t. Omit the global POSIX shim
+		# only in this translation unit to avoid a conflict on Win32.
+		set_property(SOURCE sip.cpp APPEND PROPERTY COMPILE_DEFINITIONS _SSIZE_T_DEFINED)
+	endif()
 	dmodem_flags(dmodem_sip EXTRA)
 	set_target_properties(dmodem_sip PROPERTIES
 		POSITION_INDEPENDENT_CODE ON)
