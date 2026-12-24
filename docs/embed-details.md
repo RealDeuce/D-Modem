@@ -83,10 +83,11 @@ another modem can start.
 line on 127.0.0.1:
 
 1. Each modem answers `AT` and `ATI3`.
-2. Modem A has `ATS0=1` and `-L`. Modem B dials
+2. Modem A has `ATL2M2S0=1` and `-L`. Modem B dials
    `ATX3DTsip:a@127.0.0.1:<port>`. The two modems give `CONNECT`
    (V.91, `CONNECT 62666`).
-3. Text from B comes out of A.
+3. Both audio callbacks get samples in each direction at 8000 Hz.
+   After `CONNECT`, only A (`ATM2`) gets audio. Text from B comes out of A.
 4. Program A closes its descriptor. Program B calls `dmodem_embed_stop()`.
    Each modem stops with status 0.
 

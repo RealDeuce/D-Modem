@@ -86,6 +86,25 @@ struct EmbedConfig {
 	bool misdn_ulaw = false;
 };
 
+/* The core supplies the rate and level when it enables the speaker. */
+struct EmbedSpeaker final : dcore::SpeakerPath {
+	dmodem_embed_audio_fn fn = nullptr;
+	void *ctx = nullptr;
+	s32 rate = 0;
+	s16 level = 0;
+
+	/* Save the settings for the next block. */
+	void volume(s16 v, s32 r) override {
+		level = v;
+		rate = r;
+	}
+
+	/* Pass the line buffers directly to the program. */
+	void audio(const s16 *rx, const s16 *tx, s32 n) override {
+		fn(ctx, rx, tx, n, rate, level);
+	}
+};
+
 struct dmodem_embed {
 	std::mutex mu;
 	std::thread thread;
@@ -103,6 +122,7 @@ struct dmodem_embed {
 	void *log_ctx = nullptr;
 	dmodem_embed_exit_fn exit_fn = nullptr;
 	void *exit_ctx = nullptr;
+	EmbedSpeaker speaker;
 };
 
 namespace {
@@ -204,6 +224,8 @@ void run(dmodem_embed *e, EmbedConfig cfg, int dte_fd)
 	mo.dev_name = NAME;
 	mo.rate = RATE;
 	mo.country = cfg.country.empty() ? nullptr : cfg.country.c_str();
+	if (e->speaker.fn)
+		mo.speaker = &e->speaker;
 
 	/* the modem's data file loaded, run_it() run, the file saved */
 	auto serve = [&](dcore::Modem &m, auto &&run_it) {
@@ -446,6 +468,19 @@ void dmodem_embed_on_exit(dmodem_embed *e, dmodem_embed_exit_fn fn,
 	e->exit_ctx = ctx;
 }
 
+/* Keep the callback and its context fixed for the whole run. */
+void dmodem_embed_on_audio(dmodem_embed *e, dmodem_embed_audio_fn fn,
+			   void *ctx)
+{
+	if (!e)
+		return;
+	std::lock_guard<std::mutex> lk(e->mu);
+	if (e->active)
+		return;
+	e->speaker.fn = fn;
+	e->speaker.ctx = ctx;
+}
+
 /* see dmodem_embed.h */
 int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *c)
 {
@@ -556,6 +591,7 @@ int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *c)
 	return sv[1];
 }
 
+/* see dmodem_embed.h */
 int dmodem_embed_carrier(dmodem_embed *e)
 {
 	if (!e)
@@ -564,6 +600,7 @@ int dmodem_embed_carrier(dmodem_embed *e)
 	return e->sip && e->sip->modem().carrier();
 }
 
+/* see dmodem_embed.h */
 uint64_t dmodem_embed_drained(dmodem_embed *e)
 {
 	if (!e)
@@ -572,6 +609,7 @@ uint64_t dmodem_embed_drained(dmodem_embed *e)
 	return e->sip_dte ? e->sip_dte->drained() : 0;
 }
 
+/* see dmodem_embed.h */
 int dmodem_embed_hangup(dmodem_embed *e)
 {
 	if (!e)

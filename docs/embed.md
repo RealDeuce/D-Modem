@@ -67,6 +67,29 @@ fd = dmodem_embed_start(e, &cfg);
 dmodem_embed_free(e);
 ```
 
+## Monitor the call audio
+
+If `DMODEM_EMBED_HAS_AUDIO` is defined, call
+`dmodem_embed_on_audio(e, on_audio, ctx)` before `dmodem_embed_start()`.
+The callback stays in effect across restarts. To disable it, call
+`dmodem_embed_on_audio(e, NULL, NULL)` while the modem is stopped.
+
+With the default [speaker mode](speaker.md) (`ATM1`), you get audio
+while the modem dials or answers and during the handshake. The stream
+stops at `CONNECT`. Send `ATM2` before the call to continue after
+`CONNECT`. Use `ATM0` or `ATL0` to disable the speaker.
+
+The modem thread calls `on_audio(ctx, rx, tx, n, rate, level)` for each
+block. Each buffer has `n` signed 16-bit PCM samples in native byte order.
+`rx` is the signal from the line. `tx` is the signal to the line.
+`rate` is the sample rate in Hz (8000 for SIP). The modem reports the
+`ATL` level (1 to 3) without a change to the sample values.
+
+Keep `ctx` valid until the modem stops. For playback, copy the samples
+to a queue before the callback returns. Do not block the modem thread.
+For an example of the callback, see
+[`embed_cat.c`](../frontend/embed/test/embed_cat.c).
+
 ## Licence
 
 The library is under the AGPL-3.0-only, or the commercial licence, as all

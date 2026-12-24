@@ -6,7 +6,7 @@
 # (test/embed_cat.c), each on an anonymous SIP line on 127.0.0.1.
 #
 # 1. Each modem answers AT and ATI3 on its descriptor.
-# 2. Modem A takes calls (-L, ATS0=1). Modem B dials it with
+# 2. Modem A takes calls (-L, ATL2M2S0=1). Modem B dials it with
 #    ATDsip:a@127.0.0.1:<A's port>. The two modems train and both give
 #    CONNECT. Text that B sends after CONNECT comes out of A.
 # 3. Modem C takes calls with sip_accept_from set to a host that is not
@@ -60,7 +60,8 @@ def start(name, *args):
                 return
             setattr(p, attr, getattr(p, attr) + b.decode(errors="replace"))
     threading.Thread(target=pump, args=(p.stdout, "out"), daemon=True).start()
-    threading.Thread(target=pump, args=(p.stderr, "err"), daemon=True).start()
+    p.err_thread = threading.Thread(target=pump, args=(p.stderr, "err"), daemon=True)
+    p.err_thread.start()
     return p
 
 def send(p, text):
@@ -94,7 +95,7 @@ for p in procs:
 print("AT and ATI3: OK on both")
 
 since = len(a.out)
-send(a, "ATS0=1\r")
+send(a, "ATL2M2S0=1\r")
 wait_for(a, "OK", 10, procs, since)
 send(b, "ATX3DTsip:a@127.0.0.1:%d\r" % port_a)
 wait_for(b, "CONNECT", 90, procs)
@@ -142,9 +143,14 @@ for p in procs:
         p.wait(30)
     except subprocess.TimeoutExpired:
         fail("%s did not stop when its descriptor closed" % p.name, procs)
-    time.sleep(0.2)
+    p.err_thread.join(timeout=5)
     if "exit 0" not in p.err:
         fail("%s: no 'exit 0'" % p.name, procs)
     if p.returncode != 0:
         fail("%s: exit status %d" % (p.name, p.returncode), procs)
+# A keeps the speaker on with ATM2. B uses the default, ATM1.
+for p, online, level in ((a, 1, 2), (b, 0, 3)):
+    expected = f"audio rx=1 tx=1 online={online} level={level} invalid=0"
+    if expected not in p.err:
+        fail(f"{p.name}: expected {expected}", procs)
 print("PASS")

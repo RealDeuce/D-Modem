@@ -22,6 +22,33 @@
 
 #include "dmodem_embed.h"
 
+struct audio_stats {
+	dmodem_embed *modem;
+	int rx, tx, online, level, invalid;
+};
+
+/* Check the SIP audio and look for a signal in both directions before
+   CONNECT. Count any audio after CONNECT separately. */
+static void on_audio(void *ctx, const int16_t *rx, const int16_t *tx,
+		     int32_t n, int32_t rate, int level)
+{
+	struct audio_stats *s = ctx;
+	if (!rx || !tx || n <= 0 || rate != 8000 ||
+	    (s->level && s->level != level)) {
+		s->invalid = 1;
+		return;
+	}
+	s->level = level;
+	if (dmodem_embed_carrier(s->modem)) {
+		s->online = 1;
+		return;
+	}
+	for (int32_t i = 0; i < n; i++) {
+		s->rx |= rx[i] != 0;
+		s->tx |= tx[i] != 0;
+	}
+}
+
 /* a line of the modem's log to stderr */
 static void on_log(void *ctx, const char *line)
 {
@@ -41,6 +68,7 @@ int main(int argc, char *argv[])
 {
 	dmodem_embed_config cfg;
 	dmodem_embed *e;
+	struct audio_stats audio = {0};
 	int fd, i, in_open = 1, stop = 0, sip_log_level = 1;
 	char buf[4096];
 
@@ -68,6 +96,8 @@ int main(int argc, char *argv[])
 		return 1;
 	dmodem_embed_on_log(e, on_log, NULL);
 	dmodem_embed_on_exit(e, on_exit_cb, NULL);
+	audio.modem = e;
+	dmodem_embed_on_audio(e, on_audio, &audio);
 	fd = dmodem_embed_start(e, &cfg);
 	if (fd < 0) {
 		fprintf(stderr, "start: %s\n", dmodem_embed_error(e));
@@ -110,6 +140,8 @@ int main(int argc, char *argv[])
 	while (dmodem_embed_running(e))
 		usleep(10000);
 	dmodem_embed_free(e);
+	fprintf(stderr, "audio rx=%d tx=%d online=%d level=%d invalid=%d\n",
+		audio.rx, audio.tx, audio.online, audio.level, audio.invalid);
 	if (fd >= 0)
 		close(fd);
 	return 0;

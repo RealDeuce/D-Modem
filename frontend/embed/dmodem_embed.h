@@ -120,6 +120,15 @@ typedef void (*dmodem_embed_log_fn)(void *ctx, const char *line);
    closed its descriptor, -1 on an error (the line failed) */
 typedef void (*dmodem_embed_exit_fn)(void *ctx, int status);
 
+#define DMODEM_EMBED_HAS_AUDIO 1
+/* Each buffer has n signed 16-bit PCM samples in native byte order.
+   rx comes from the line and tx goes to the line. The rate is in Hz
+   (8000 for SIP). The ATL level (1 to 3) does not scale the samples.
+   The buffers are valid only during the callback. Do not block. */
+typedef void (*dmodem_embed_audio_fn)(void *ctx, const int16_t *rx,
+				      const int16_t *tx, int32_t n,
+				      int32_t rate, int level);
+
 /* the version of D-Modem ("1.0.0") */
 const char *dmodem_embed_version(void);
 /* the lines in this build: bit (1 << DMODEM_EMBED_*) for each */
@@ -137,6 +146,12 @@ void dmodem_embed_free(dmodem_embed *e);
 void dmodem_embed_on_log(dmodem_embed *e, dmodem_embed_log_fn fn, void *ctx);
 void dmodem_embed_on_exit(dmodem_embed *e, dmodem_embed_exit_fn fn,
 			  void *ctx);
+/* The modem sends audio while the speaker is on. The default (ATM1)
+   stops at CONNECT. ATM2 continues after CONNECT. ATM0 or ATL0 mutes it.
+   Set the callback before start. Changes while the modem runs have no
+   effect. Pass NULL to disable it before the next start. */
+void dmodem_embed_on_audio(dmodem_embed *e, dmodem_embed_audio_fn fn,
+			   void *ctx);
 
 /* the modem started in a thread on the line of cfg.  Returns the
    descriptor of the DTE (a socket, non-blocking: the program closes it
