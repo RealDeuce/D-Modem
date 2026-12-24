@@ -95,6 +95,7 @@ struct dmodem_embed {
 	std::atomic<bool> stopping{false};
 	/* the SIP modem that runs, for its stop() */
 	dmd::SipModem *sip = nullptr;
+	dmd::FdDte *sip_dte = nullptr;
 	/* the line loop's wake socket: a byte into [1] stops it */
 	int wake[2] = { -1, -1 };
 	std::string error;
@@ -256,6 +257,7 @@ void run(dmodem_embed *e, EmbedConfig cfg, int dte_fd)
 			{
 				std::lock_guard<std::mutex> lk(e->mu);
 				e->sip = &sm;
+				e->sip_dte = &dte;
 				if (e->stopping)
 					sm.stop();
 			}
@@ -263,6 +265,7 @@ void run(dmodem_embed *e, EmbedConfig cfg, int dte_fd)
 			serve(sm.modem(), [&sm, &sc] { return sm.run(sc); });
 			std::lock_guard<std::mutex> lk(e->mu);
 			e->sip = nullptr;
+			e->sip_dte = nullptr;
 			break;
 		}
 		case DMODEM_EMBED_USB: {
@@ -551,6 +554,30 @@ int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *c)
 	}
 	e->error.clear();
 	return sv[1];
+}
+
+int dmodem_embed_carrier(dmodem_embed *e)
+{
+	if (!e)
+		return 0;
+	std::lock_guard<std::mutex> lk(e->mu);
+	return e->sip && e->sip->modem().carrier();
+}
+
+uint64_t dmodem_embed_drained(dmodem_embed *e)
+{
+	if (!e)
+		return 0;
+	std::lock_guard<std::mutex> lk(e->mu);
+	return e->sip_dte ? e->sip_dte->drained() : 0;
+}
+
+int dmodem_embed_hangup(dmodem_embed *e)
+{
+	if (!e)
+		return 0;
+	std::lock_guard<std::mutex> lk(e->mu);
+	return e->sip && e->sip->hangup();
 }
 
 /* see dmodem_embed.h */

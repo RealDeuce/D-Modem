@@ -134,8 +134,15 @@ int main(int argc, char *argv[])
 			fail("A", "its thread ended");
 		if (!at_ok(fd))
 			fail("A", "no OK to AT");
+		if (dmodem_embed_carrier(a) || dmodem_embed_drained(a))
+			fail("A", "idle SIP line reported carrier or a drain");
+		if (!dmodem_embed_hangup(a) || !at_ok(fd))
+			fail("A", "hangup did not leave the modem running");
 		refused(b, &cb, "B, A answering");
 		dmodem_embed_stop(a);
+		if (dmodem_embed_carrier(a) || dmodem_embed_drained(a) ||
+		    dmodem_embed_hangup(a))
+			fail("A", "SIP controls still active after stop");
 		close(fd);
 
 		fd = start(b, &cb, "B, A stopped");

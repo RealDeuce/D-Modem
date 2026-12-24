@@ -21,6 +21,7 @@
 #ifndef DMODEM_CORE_DCORE_H
 #define DMODEM_CORE_DCORE_H
 
+#include <atomic>
 #include <ctime>
 #include <deque>
 #include <string>
@@ -974,7 +975,7 @@ private:
 	bool have_result_ = false;
 	s16 hook_ = MODEM_HOOK_ON;
 	bool caller_ = false;
-	bool carrier_ = false;
+	std::atomic<bool> carrier_{false};
 	u32 rx_rate_ = 0, tx_rate_ = 0;
 	enum MODEM_MODE mode_ = MODEM_MODE_DATA;
 	u32 min_rate_, max_rate_;

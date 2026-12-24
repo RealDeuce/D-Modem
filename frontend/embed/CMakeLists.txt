@@ -20,6 +20,9 @@ if(NOT MSVC)
 endif()
 set_target_properties(dmodem_embed PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+option(DMODEM_EMBED_SIP_ONLY "Build only the SIP line in libdmodem_embed" OFF)
+if(NOT DMODEM_EMBED_SIP_ONLY)
+
 # the USB line: as dmodemd's (libusb fetched on Windows and macOS, the
 # system's elsewhere)
 find_package(PkgConfig QUIET)
@@ -56,6 +59,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		${_dmd}/q931.cpp)
 	target_compile_definitions(dmodem_embed PRIVATE DMODEM_MISDN)
 endif()
+
+endif() # NOT DMODEM_EMBED_SIP_ONLY
 
 # test/embed_test.py: two programs, each with an embedded modem
 # (test/embed_cat.c, in C), call each other over SIP on 127.0.0.1

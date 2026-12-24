@@ -70,7 +70,10 @@ public:
 	s16 serve(dcore::Modem &m) override;
 	void flush() override;
 	s32 write(const char *buf, s32 n) override;
+	u64 drained() const { return drained_.load(); }
 private:
+	u64 received_ = 0;
+	std::atomic<u64> drained_{0};
 	int fd_;
 	std::string out_;
 };
@@ -132,6 +135,8 @@ public:
 	/* run() returns at its next turn: from any thread, or a signal
 	   handler; before run() it returns at once */
 	void stop();
+	/* Request a hangup on the modem thread, keeping SIP registered. */
+	bool hangup();
 
 private:
 	s16 serve(int ctl);
@@ -140,7 +145,7 @@ private:
 	Dte &dte_;
 	std::unique_ptr<SipLine> line_;
 	std::unique_ptr<dcore::Modem> m_;
-	/* stop(): a byte into [1], run() watches [0] */
+	/* stop() and hangup() write to [1], run() watches [0] */
 	int wake_[2] = { -1, -1 };
 	std::atomic<bool> stopped_{false};
 	std::function<void(const Status &)> status_fn_;

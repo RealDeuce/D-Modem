@@ -772,6 +772,10 @@ FdDte::FdDte(int fd) : fd_(fd)
 /* see sip_modem.h */
 bool FdDte::want_read(const dcore::Modem &m)
 {
+	/* Publish a byte position only from the modem thread. The writer
+	   can distinguish an empty modem from still unread DTE input. */
+	if (m.carrier() && !m.tx_pending())
+		drained_ = received_;
 	return fd_ >= 0 && m.dte_space() > 0;
 }
 
@@ -801,6 +805,7 @@ s16 FdDte::serve(dcore::Modem &m)
 		return 1;
 	}
 	m.dte_input(buf, static_cast<int>(n));
+	received_ += n;
 	return 0;
 }
 
@@ -886,6 +891,12 @@ SipModem::~SipModem()
 bool SipModem::ok() const
 {
 	return m_ && m_->ok() && wake_[0] >= 0;
+}
+
+bool SipModem::hangup()
+{
+	char c = 'H';
+	return wake_[1] >= 0 && dmd::fd_write(wake_[1], &c, 1) == 1;
 }
 
 /* see sip_modem.h */
@@ -997,8 +1008,11 @@ s16 SipModem::serve(int ctl)
 			continue;
 		if (loop.ready(wake_[0])) {
 			char buf[16];
-			while (dmd::fd_read(wake_[0], buf, sizeof(buf)) > 0)
-				;
+			ssize_t n;
+			while ((n = dmd::fd_read(wake_[0], buf, sizeof(buf))) > 0)
+				if (memchr(buf, 'H', n))
+					m.hangup_now();
+			continue;
 		}
 		if (loop.ready(control.fd()) && control.serve(m, line) < 0)
 			return -1;

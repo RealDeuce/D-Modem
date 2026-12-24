@@ -21,6 +21,7 @@
  */
 #ifndef DMODEM_EMBED_H
 #define DMODEM_EMBED_H
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -143,6 +144,17 @@ void dmodem_embed_on_exit(dmodem_embed *e, dmodem_embed_exit_fn fn,
    dmodem_embed_error() gives.  The line opens in the thread: if it
    fails, the exit callback gives -1 */
 int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *cfg);
+
+/* SIP line control. All three return zero without an active SIP modem. */
+#define DMODEM_EMBED_HAS_SIP_CONTROL 1
+/* Current carrier state, independent of result codes in the data stream. */
+int dmodem_embed_carrier(dmodem_embed *e);
+/* Request a DTR drop without stopping SIP. Returns 1 if queued. */
+int dmodem_embed_hangup(dmodem_embed *e);
+/* Total DTE octets read since start (including commands) at the last
+   online transmit drain. Compare with the total written to the socket. */
+uint64_t dmodem_embed_drained(dmodem_embed *e);
+
 /* the modem stopped, and its thread ended (it hangs up a call) */
 void dmodem_embed_stop(dmodem_embed *e);
 /* the thread of the modem runs */
