@@ -573,7 +573,7 @@ if(DMODEM_DMODEMD)
 		# RFC 3261 18.1.1: a request over 1300 octets on TCP, on UDP
 		# when TCP is refused (the fork's libre only: an installed
 		# libre does not do it)
-		if(NOT LIBRE_FOUND)
+		if(NOT LIBRE_FOUND AND NOT DMODEM_LIBRE_SOURCE_DIR)
 			dmodem_add_test(dmodemd_sip_tcp ${Python3_EXECUTABLE}
 				${CMAKE_CURRENT_SOURCE_DIR}/test/sip_tcp_test.py
 				$<TARGET_FILE:dmodemd>)
@@ -629,8 +629,11 @@ if(DMODEM_DMODEMD)
 		dmodem_add_test(dmodemd_srtp ${Python3_EXECUTABLE}
 			${CMAKE_CURRENT_SOURCE_DIR}/test/clearmode_test.py
 			$<TARGET_FILE:dmodemd> --srtp)
-		set_tests_properties(dmodemd_srtp PROPERTIES LABELS quick
-			SKIP_RETURN_CODE 77 TIMEOUT 60)
+		set_tests_properties(dmodemd_srtp PROPERTIES LABELS quick TIMEOUT 60)
+		# A Botan build must have SRTP.
+		if(NOT DMODEM_CRYPTO STREQUAL "botan3")
+			set_tests_properties(dmodemd_srtp PROPERTIES SKIP_RETURN_CODE 77)
+		endif()
 		# the same over a lossy trunk, one packet in three lost each
 		# way, with RFC 2198's redundancy (V.152's assured VBD mode)
 		dmodem_add_test(dmodemd_red ${Python3_EXECUTABLE}

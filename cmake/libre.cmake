@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 D-Modem Authors
-# libre (baresip's re) for dmodemd's SIP user agent, as the imported
-# target `libre`.
-#
-# An installed libre is found with pkg-config (libre, this release or
-# later).  Otherwise (DMODEM_LIBRE=auto or fetch, and always when cross
-# compiling unless DMODEM_LIBRE=system) the pinned release is cloned and
-# built once while configuring, into the build tree, with this build's
-# compiler and toolchain file: its SIP and the parts that it needs, a
-# static library, linked by its path (no pkg-config needed then).  Its
-# digests (SIP's authentication) and AES (SRTP) are DMODEM_CRYPTO's:
-# Mbed TLS's crypto library, fetched and built the same way (the
-# default), or the system's OpenSSL.
+# The libre target supplies SIP and SRTP to dmodemd. An explicit
+# source directory takes precedence. Otherwise CMake looks for an
+# installed libre with pkg-config, or builds the pinned release in the
+# build tree. A cross build uses the release unless DMODEM_LIBRE=system.
+# DMODEM_CRYPTO selects the backend when we build libre from source.
 #
 # The fetched libre is D-Modem's fork of it (D-Modem/re): libre v4.13.0
 # with our changes as commits (AES on Mbed TLS, Windows before 10, Mac
 # OS X 10.0 to 10.6, the classic Mac OS, Windows 95, Haiku).  Each
 # change is off unless its system or option asks for it.
+set(DMODEM_LIBRE_SOURCE_DIR "" CACHE PATH "Local source directory for libre")
 set(DMODEM_LIBRE_REPO "https://github.com/D-Modem/re.git"
 	CACHE STRING "libre repository to fetch")
 set(DMODEM_LIBRE_TAG "v4.13.0-dmodem.2" CACHE STRING
@@ -35,9 +29,50 @@ set(_tls_src ${_deps}/mbedtls-src)
 set(_tls_build ${_deps}/mbedtls-build)
 set(_tls_log ${_deps}/mbedtls-build.log)
 
-if(NOT DMODEM_CRYPTO MATCHES "^(openssl|mbedtls)$")
-	message(FATAL_ERROR "DMODEM_CRYPTO: openssl or mbedtls, not "
+if(NOT DMODEM_CRYPTO MATCHES "^(openssl|mbedtls|botan3)$")
+	message(FATAL_ERROR "DMODEM_CRYPTO: openssl, mbedtls or botan3, not "
 		"`${DMODEM_CRYPTO}'")
+endif()
+
+# Build a local checkout in this build tree. Keep libre's options in
+# this function. The re target supplies its headers and link libraries.
+function(dmodem_add_libre src)
+	set(LIBRE_BUILD_STATIC ON)
+	set(LIBRE_BUILD_SHARED OFF)
+	set(USE_REM OFF)
+	set(USE_BFCP OFF)
+	set(USE_PCP OFF)
+	set(USE_RTMP OFF)
+	set(USE_OPENSSL OFF)
+	set(USE_MBEDTLS OFF)
+	set(USE_BOTAN3 OFF)
+	string(TOUPPER "${DMODEM_CRYPTO}" _backend)
+	set(USE_${_backend} ON)
+	if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+		set(CMAKE_BUILD_TYPE Release)
+	endif()
+	add_subdirectory("${src}" "${_deps}/libre-local"
+		EXCLUDE_FROM_ALL)
+	if(USE_BOTAN3)
+		get_target_property(_defs re-objs COMPILE_DEFINITIONS)
+		if(NOT "USE_BOTAN3" IN_LIST _defs OR "USE_OPENSSL" IN_LIST _defs)
+			message(FATAL_ERROR "This libre does not support Botan 3 for crypto")
+		endif()
+	elseif(USE_MBEDTLS)
+		# libre does not propagate the Mbed TLS dependency.
+		find_package(PkgConfig REQUIRED)
+		pkg_check_modules(MBEDCRYPTO REQUIRED IMPORTED_TARGET mbedcrypto)
+		target_link_libraries(re-objs PRIVATE PkgConfig::MBEDCRYPTO)
+		target_link_libraries(re PRIVATE PkgConfig::MBEDCRYPTO)
+	endif()
+	add_library(libre ALIAS re)
+endfunction()
+
+if(DMODEM_LIBRE_SOURCE_DIR)
+	message(STATUS "libre: ${DMODEM_LIBRE_SOURCE_DIR} (${DMODEM_CRYPTO})")
+	set(LIBRE_FOUND FALSE)
+	dmodem_add_libre("${DMODEM_LIBRE_SOURCE_DIR}")
+	return()
 endif()
 
 # an installed one: not for another system than this one, unless asked
@@ -57,6 +92,9 @@ if(DMODEM_LIBRE STREQUAL "system" OR
 			"libre) not found; install it or use "
 			"-DDMODEM_LIBRE=fetch")
 	endif()
+else()
+	# Ignore a cached pkg-config result from a system build.
+	set(LIBRE_FOUND FALSE)
 endif()
 
 if(LIBRE_FOUND)
@@ -65,6 +103,12 @@ if(LIBRE_FOUND)
 	# libraries too
 	add_library(libre INTERFACE IMPORTED)
 	target_compile_options(libre INTERFACE ${LIBRE_STATIC_CFLAGS})
+	if(DMODEM_CRYPTO STREQUAL "botan3" AND
+	   (NOT "botan-3" IN_LIST LIBRE_STATIC_LIBRARIES OR
+	    "crypto" IN_LIST LIBRE_STATIC_LIBRARIES))
+		message(FATAL_ERROR "The installed libre does not use Botan 3 for crypto. "
+			"Use a libre built with USE_BOTAN3=ON or set DMODEM_LIBRE_SOURCE_DIR.")
+	endif()
 	target_link_libraries(libre INTERFACE ${LIBRE_STATIC_LDFLAGS})
 	return()
 endif()
@@ -119,10 +163,8 @@ if(_jobs EQUAL 0)
 endif()
 find_package(Git REQUIRED)
 
-# dmodem_fetch_build(<name> <repo> <tag> <src> <build> <log> <args>...):
-# <repo> at <tag> cloned into <src> (with its submodules), then
-# configured into <build> with <args>, built and installed
-function(dmodem_fetch_build name repo tag src build log)
+# Get the selected source and its submodules once.
+function(dmodem_fetch name repo tag src)
 	message(STATUS "${name}: fetching ${tag} from ${repo} (once)")
 	# (another tag or repository than the source's: cloned again)
 	set(_want "${repo} ${tag}")
@@ -141,6 +183,11 @@ function(dmodem_fetch_build name repo tag src build log)
 		endif()
 		file(WRITE ${src}/.dmodem-fetched "${_want}")
 	endif()
+endfunction()
+
+# Configure, build and install the library in the private prefix.
+function(dmodem_fetch_build name repo tag src build log)
+	dmodem_fetch("${name}" "${repo}" "${tag}" "${src}")
 	file(REMOVE_RECURSE ${build})
 	set(_configure ${CMAKE_COMMAND} -S ${src} -B ${build} ${ARGN})
 	# (--config: a multi-config generator's, Visual Studio's, Release)
@@ -159,8 +206,7 @@ function(dmodem_fetch_build name repo tag src build log)
 	endforeach()
 endfunction()
 
-# the digests: Mbed TLS's crypto library into the same prefix, or the
-# system's OpenSSL
+# Mbed TLS in the same prefix, or Botan 3 or OpenSSL from the system
 if(DMODEM_CRYPTO STREQUAL "mbedtls")
 	# (Windows before Vista: cmake/mbedtls-win32-legacy.h, no bcrypt.dll
 	# and no vsnprintf_s())
@@ -190,6 +236,18 @@ if(DMODEM_CRYPTO STREQUAL "mbedtls")
 		-DMBEDTLS_HINTS=${_re_prefix}
 		-DCMAKE_FIND_ROOT_PATH=${_re_prefix})
 	set(_crypto_libs ${_tls_lib})
+elseif(DMODEM_CRYPTO STREQUAL "botan3")
+	# The pinned fork predates USE_BOTAN3. Use the same CMake target
+	# as a local checkout for a release that has it.
+	if(DMODEM_LIBRE_REPO STREQUAL "https://github.com/D-Modem/re.git" AND
+	   DMODEM_LIBRE_TAG STREQUAL "v4.13.0-dmodem.2")
+		message(FATAL_ERROR "The pinned libre lacks Botan 3 support. "
+			"Set DMODEM_LIBRE_SOURCE_DIR to a checkout with USE_BOTAN3 "
+			"or select a compatible libre release.")
+	endif()
+	dmodem_fetch(libre "${DMODEM_LIBRE_REPO}" "${DMODEM_LIBRE_TAG}" "${_re_src}")
+	dmodem_add_libre("${_re_src}")
+	return()
 else()
 	find_package(OpenSSL REQUIRED)
 	set(_re_crypto -DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF)

@@ -7,7 +7,7 @@ To build D-Modem, you must have these items:
 - A C++20 compiler (Clang if it is installed, and GCC if not: refer to the text below). The build uses the newest standard that CMake can set for the compiler: C++26, then C++23, then C++20. The code uses no feature newer than C++20 that one of the CI compilers does not have. For the Asterisk and FreeSWITCH modules, you must also have a C compiler.
 - git.
 
-OpenSSL is not necessary. The crypto of libre (the digests for the authentication of SIP, AES for SRTP) comes from Mbed TLS. The build downloads Mbed TLS and builds it together with libre (refer to the text below).
+By default, CMake builds libre with Mbed TLS if it cannot find an installed libre. You can also select OpenSSL or Botan 3.
 
     cmake -B build
     cmake --build build
@@ -65,13 +65,48 @@ Use `--component freepbx` on the FreePBX machine only.
 
 The `Dockerfile` makes the same build on Alpine Linux (musl). It makes a small image with dmodemd, dmodem-ari and libdmodem. Use `docker build -t dmodem .`, then `docker run --rm -it --network host -e SIP_LOGIN=user:password@domain dmodem -d1`. Without an option after `dmodem`, the container shows only the help of `dmodemd`. With `--build-arg TESTS=ON`, the build also builds the tests and runs the offline tests.
 
-The SIP of dmodemd is [libre](https://github.com/baresip/re) (the re of baresip, BSD-3-Clause). libre is not part of this repository. CMake uses an installed libre (`pkg-config libre`, 4.13 or later). If no libre is installed, CMake clones the fork of D-Modem, [D-Modem/re](https://github.com/D-Modem/re) (the release v4.13.0-dmodem.2), one time and builds it in the build directory as a static library. The fork is libre v4.13.0 with the changes of D-Modem as commits: the AES of Mbed TLS (for SRTP), the old versions of Windows and Mac OS, the classic Mac OS and Haiku, and SIP over TCP for a request that is larger than 1300 octets. An installed libre does not have these changes. Thus, with an installed libre on Mbed TLS, SRTP does not operate. These options change this behavior:
+dmodemd uses [libre](https://github.com/baresip/re) for SIP.
+CMake looks for an installed libre (version 4.13 or later) with `pkg-config`.
+If CMake cannot find libre, it downloads [D-Modem/re](https://github.com/D-Modem/re)
+v4.13.0-dmodem.2 once and builds a static library.
+This fork adds AES for Mbed TLS and support for older systems and Haiku.
+It also uses TCP for SIP requests that exceed 1300 octets.
 
 - `-DDMODEM_LIBRE=system` makes an installed libre necessary.
 - `-DDMODEM_LIBRE=fetch` always builds the pinned libre.
 - `-DDMODEM_LIBRE_TAG=...` selects a different release.
 
-The SDP, RTP (G.711) and UDPTL are the code of dmodemd. That libre uses [Mbed TLS](https://github.com/Mbed-TLS/mbedtls). The build downloads the pinned release of Mbed TLS (v3.6.7) and builds it in the same method, and links it statically. libre uses some digests and AES from Mbed TLS, but not TLS. Thus, only those parts go into dmodemd. On Mbed TLS, libre has no AES of its own. The patch of D-Modem, `cmake/libre-mbedtls-aes.patch`, adds it for SRTP. `-DDMODEM_CRYPTO=openssl` builds libre on the OpenSSL of the system (libssl-dev) instead.
+dmodemd has its own code for SDP, RTP (G.711) and UDPTL.
+libre uses digests for SIP authentication and AES for SRTP.
+An installed libre keeps its crypto library. With `-DDMODEM_CRYPTO=botan3`,
+CMake checks that the installed libre uses Botan for crypto.
+Some versions of libre lack AES with Mbed TLS. These versions cannot
+use SRTP with Mbed TLS.
+
+| Option for the build of libre | Crypto library |
+|---|---|
+| `-DDMODEM_CRYPTO=mbedtls` (default) | The pinned build uses [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) v3.6.7. A local checkout uses `mbedcrypto` from the system. |
+| `-DDMODEM_CRYPTO=openssl` | OpenSSL from the system |
+| `-DDMODEM_CRYPTO=botan3` | Botan 3.13 or later from the system |
+
+**Botan 3 with a local libre checkout**
+
+The pinned release of libre lacks Botan support. Use a version of libre
+that supports `USE_BOTAN3` for digests, random bytes, AES and HMAC.
+The FreeBSD port `security/botan3` supplies Botan.
+This option does not enable SIP over TLS.
+
+`DMODEM_LIBRE_SOURCE_DIR` takes precedence over `DMODEM_LIBRE`.
+CMake builds libre in the D-Modem build directory. It does not install
+libre or change the source directory.
+
+1. Set the path to the libre checkout in the configure command.
+
+       cmake -B build-botan -DDMODEM_LIBRE_SOURCE_DIR=../re -DDMODEM_CRYPTO=botan3
+
+2. Build the daemon.
+
+       cmake --build build-botan --target dmodemd
 
 `libdmodem_sip.a` is the modem on a SIP line as a library (`frontend/dmodemd/sip_modem.h`). It has these parts:
 

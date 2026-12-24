@@ -83,6 +83,8 @@ the system:
   BSD-3-Clause like libre so that it can go upstream): Apache-2.0 or
   GPL-2.0-or-later, at the shipper's choice.  With
   `-DDMODEM_CRYPTO=openssl`, the system's OpenSSL in its place: Apache-2.0.
+- **Botan 3** (`-DDMODEM_CRYPTO=botan3`), the system library for SIP
+  authentication, random bytes and SRTP: BSD-2-Clause.
 - **libusb** (dmodemd's `--usb`): LGPL-2.1-or-later. Linux's dmodemd
   links the system's libusb-1.0 dynamically. Windows' dmodemd.exe and
   macOS's dmodemd link the fetched release statically

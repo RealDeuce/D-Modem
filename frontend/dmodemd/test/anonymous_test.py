@@ -21,7 +21,7 @@
 # $SIP_REALM, gets them.
 #
 # DMODEMD_DEBUG=<level>: dmodemd's -d (its log in $TMPDIR/anonymous.log)
-import os, random, re, shutil, socket, subprocess, sys, tempfile
+import hashlib, os, random, re, shutil, socket, subprocess, sys, tempfile
 import threading, time, tty
 
 dmodemd = sys.argv[1]
@@ -217,7 +217,7 @@ def account_elsewhere():
 
 # a call of the account to number, our 401 with realm to its INVITE;
 # true if a second INVITE came with credentials
-def dial_realm(dte, number, realm):
+def dial_realm(dte, number, realm, algorithm="MD5"):
     dte.send(b"ATD" + number + b"\r")
     while True:
         req = sip_recv(5)
@@ -227,7 +227,7 @@ def dial_realm(dte, number, realm):
             break
     reply(req, 401, "Unauthorized", req[3],
           'WWW-Authenticate: Digest realm="%s", nonce="abc123", '
-          'algorithm=MD5\r\n' % realm)
+          'algorithm=%s\r\n' % (realm, algorithm))
     given = False
     end = time.time() + 2
     while time.time() < end:
@@ -235,6 +235,15 @@ def dial_realm(dte, number, realm):
         if not r:
             break
         if r[0].startswith("INVITE") and "authorization" in r[1]:
+            # Check the digest for this INVITE. The challenge has no qop.
+            hash_fn = hashlib.sha256 if algorithm == "SHA-256" else hashlib.md5
+            def digest(text):
+                return hash_fn(text.encode()).hexdigest()
+            ha1 = digest("dm:%s:secret" % realm)
+            ha2 = digest("INVITE:" + r[0].split()[1])
+            expected = digest("%s:abc123:%s" % (ha1, ha2))
+            if 'response="%s"' % expected not in r[1]["authorization"]:
+                fail("incorrect %s response to the 401" % algorithm)
             given = True
             reply(r, 486, "Busy Here", r[3])
         elif r[0].startswith("CANCEL"):
@@ -266,7 +275,7 @@ def account_realm():
         dte.send(b"ATE0\r")
         if not dte.expect(rb"OK", 3):
             fail("no OK: %r" % dte.buf)
-        if not dial_realm(dte, b"5551002", "far"):
+        if not dial_realm(dte, b"5551002", "far", "SHA-256"):
             fail("no credentials for a realm of SIP_REALM")
         print("account: credentials only for the account's realms",
               flush=True)

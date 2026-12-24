@@ -11,10 +11,12 @@
 #   DMODEM_LIBRE       auto: an installed libre (pkg-config libre), else
 #                      fetched; system: installed only; fetch: always
 #                      build the pinned release
-#   DMODEM_CRYPTO      the fetched libre's digests and AES (SRTP): mbedtls
+#   DMODEM_LIBRE_SOURCE_DIR  build a local libre checkout instead
+#   DMODEM_CRYPTO      libre's digests and AES (SRTP): mbedtls
 #                      (Mbed TLS's crypto library, fetched and built with
-#                      it, linked statically: the default), or openssl
-#                      (the system's)
+#                      it, linked statically: the default), openssl or
+#                      botan3 (OpenSSL or Botan 3 from the system).
+#                      An installed libre keeps its own crypto backend.
 #   DMODEM_DMODEMD     build dmodemd (its SIP on libre)
 #   DMODEM_EMBED       build libdmodem_embed: dmodemd as a library, for
 #                      the desktop app (needs DMODEM_DMODEMD)
@@ -103,8 +105,8 @@ set(DMODEM_LIBRE "auto" CACHE STRING "libre: auto, system or fetch")
 set_property(CACHE DMODEM_LIBRE PROPERTY STRINGS auto system fetch)
 # (Mbed TLS everywhere: libre needs a few digests and AES, not TLS, and
 # only those parts of it are linked in; no OpenSSL to install or ship)
-set(DMODEM_CRYPTO mbedtls CACHE STRING "libre's crypto: mbedtls or openssl")
-set_property(CACHE DMODEM_CRYPTO PROPERTY STRINGS mbedtls openssl)
+set(DMODEM_CRYPTO mbedtls CACHE STRING "libre's crypto: mbedtls, openssl or botan3")
+set_property(CACHE DMODEM_CRYPTO PROPERTY STRINGS mbedtls openssl botan3)
 option(DMODEM_DMODEMD "Build dmodemd (SIP, needs libre)" ON)
 # (the PBX parts are POSIX's alone: off on Windows unless asked for)
 if(WIN32)

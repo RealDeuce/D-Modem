@@ -181,13 +181,16 @@ tags. The offers of dmodemd itself are plain RTP. These settings change the beha
 - `SIP_SRTP=require` offers SRTP and refuses a plain RTP line.
 - `SIP_SRTP=no` refuses SRTP.
 
-The keys go in the SDP, and the SIP of dmodemd
-is plain UDP. Thus, SRTP keeps the media secret from persons who see only the RTP, but not
-from persons who see the SIP. SRTP operates in all builds. The AES of libre
-is one of these items:
+The SDP contains the SRTP keys. dmodemd sends SIP messages over UDP or
+TCP without TLS. A person who can read these messages can also read
+the keys. This applies even if libre has TLS support.
+
+SRTP needs AES. An installed libre can lack AES. The build can use
+these libraries for AES.
 
 - The AES of Mbed TLS (a change in the fork of libre of D-Modem, `D-Modem/re`).
 - The AES of OpenSSL, with `-DDMODEM_CRYPTO=openssl`.
+- The AES of Botan 3, with `-DDMODEM_CRYPTO=botan3`.
 - The AES of Apple, on the systems of Apple.
 
 ## Voice
